@@ -24,7 +24,7 @@ class SettingsTests(unittest.TestCase):
         self.assertNotIn("-c:V",cmd)
         self.assertNotIn("-qp",cmd)
     def test_path(self):
-        self.assertEqual(output_path(Path("Two Hands (1999).mkv"),Profile()).name,"Two Hands (1999).x264-lossless.mkv")
+        self.assertEqual(output_path(Path("Example (1999).mkv"),Profile()).name,"Example (1999).x264-lossless.mkv")
         self.assertEqual(output_path(Path("foo.mkv"),Profile(mode="CRF",crf=16),"output"),Path("output/foo.x264-crf16.mkv"))
     def test_profile_roundtrip(self):
         with tempfile.TemporaryDirectory() as d:

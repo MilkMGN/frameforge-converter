@@ -92,11 +92,11 @@ def output_path(source, profile, directory=None):
     return (Path(directory) if directory else source.parent) / f"{source.stem}.{tag}{quality}.mkv"
 
 def build_command(ffmpeg, source, target, profile):
-    cmd = [ffmpeg, "-hide_banner", "-nostdin", "-y", "-noautorotate", "-i", str(source),
+    cmd = [ffmpeg, "-hide_banner", "-nostdin", "-xerror", "-y", "-noautorotate", "-i", str(source),
            "-map", "0", "-map_metadata", "0", "-map_chapters", "0", "-c", "copy"]
     codec = CODECS[profile.codec]
     if codec != "copy":
-        cmd += ["-c:V", codec, "-preset", profile.speed, "-pix_fmt:V", "+", "-fps_mode:V", "passthrough"]
+        cmd += ["-c:V", codec, "-preset", profile.speed, "-pix_fmt:V", "+", "-vsync", "0"]
         if profile.mode == "Lossless":
             cmd += ["-qp", "0"] if codec == "libx264" else ["-x265-params", "lossless=1"]
         else:

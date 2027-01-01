@@ -29,7 +29,7 @@ Outputs use a new filename, e.g. `Movie.x264-lossless.mkv`, never overwrite exis
 
 ## Run from source
 
-Python 3.11+ with Tkinter and FFmpeg 5.1+.
+Python 3.11+ with Tkinter and FFmpeg 4.4+.
 
 ```sh
 python app.py
