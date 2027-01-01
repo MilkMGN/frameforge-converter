@@ -1,0 +1,63 @@
+name: Publish FrameForge v1.0.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-v1.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: publish-frameforge-v1
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_RUN: '53102737042'
+      BUILD_SHA: '29f0263736e171c4e5e63ca5474b671c888dad46'
+    steps:
+      - name: Verify the exact tested workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          result=$(gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN" --jq '[.head_sha,.head_branch,.conclusion] | join(" ")')
+          test "$result" = "$BUILD_SHA main success"
+          if gh release view v1.0.0 >/dev/null 2>&1; then
+            echo 'Release already exists; refusing to overwrite assets.'
+            exit 1
+          fi
+      - name: Download both successful build artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$BUILD_RUN" --name FrameForge-linux-x86_64 --dir assets
+          gh run download "$BUILD_RUN" --name FrameForge-windows-x64 --dir assets
+          cd assets
+          test -s FrameForge-linux-x86_64.tar.gz
+          test -s FrameForge-windows-x64.zip
+          tar -tzf FrameForge-linux-x86_64.tar.gz >/dev/null
+          unzip -tq FrameForge-windows-x64.zip
+          sha256sum FrameForge-linux-x86_64.tar.gz FrameForge-windows-x64.zip > SHA256SUMS.txt
+      - name: Publish tagged release
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'NOTES'
+          First release of FrameForge, a local FFmpeg desktop video converter.
+
+          - H.264/x264 and H.265/x265, mathematically lossless modes and adjustable CRF.
+          - Eight built-in quality profiles plus saved custom presets.
+          - Multi-file queue with per-item settings, reordering, progress, cancellation and retry.
+          - Retains original audio, subtitles and chapters; never overwrites source files.
+          - 13 tests passed on both Windows and Linux, including decoded video/audio hash comparison for lossless x264 and packaged GUI startup.
+
+          Download the archive for your platform and extract the entire folder. Run FrameForge.exe (Windows) or ./FrameForge (Linux x86_64).
+
+          FFmpeg and ffprobe must be installed separately and available in PATH or selected in Settings. On Windows, install with `winget install --id Gyan.FFmpeg -e`.
+
+          These are unsigned builds. Lossless re-encoding may produce substantially larger files and may not preserve all HDR metadata; retain the original remux. SHA256SUMS.txt contains the package checksums.
+          NOTES
+          gh release create v1.0.0 assets/FrameForge-linux-x86_64.tar.gz assets/FrameForge-windows-x64.zip assets/SHA256SUMS.txt --target "$BUILD_SHA" --title "FrameForge v1.0.0" --notes-file notes.md --latest
