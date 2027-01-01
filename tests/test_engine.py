@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import threading
 import unittest
-from engine import Profile, BUILTINS, build_command, output_path, load_settings, save_settings, convert, find_tools, publish_without_overwrite
+from engine import Profile, BUILTINS, build_command, output_path, load_settings, save_settings, convert, find_tools, publish_without_overwrite, timing_options
 
 class SettingsTests(unittest.TestCase):
     def test_lossless_and_crf(self):
@@ -19,6 +19,13 @@ class SettingsTests(unittest.TestCase):
         self.assertNotIn("-qp",crf)
         hevc=build_command("ffmpeg","in","out",Profile("H.265 / x265"))
         self.assertIn("lossless=1",hevc)
+    def test_timing_detection(self):
+        from unittest.mock import patch
+        for opts, expected in [('  -fps_mode  set frame rate mode', ['-fps_mode:V','passthrough']), ('  -vsync  video sync', ['-vsync','0'])]:
+            with patch('engine.subprocess.run', return_value=subprocess.CompletedProcess([],0,opts,'')):
+                self.assertEqual(timing_options('ffmpeg'), expected)
+        with patch('engine.subprocess.run', return_value=subprocess.CompletedProcess([],0,'','')):
+            with self.assertRaises(RuntimeError): timing_options('ffmpeg')
     def test_remux(self):
         cmd=build_command("ffmpeg","in","out",Profile("Copy / remux"))
         self.assertNotIn("-c:V",cmd)

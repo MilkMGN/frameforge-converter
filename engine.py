@@ -91,12 +91,23 @@ def output_path(source, profile, directory=None):
     quality = "" if tag == "remux" else ("-lossless" if profile.mode == "Lossless" else f"-crf{profile.crf}")
     return (Path(directory) if directory else source.parent) / f"{source.stem}.{tag}{quality}.mkv"
 
-def build_command(ffmpeg, source, target, profile):
+def timing_options(ffmpeg):
+    # FFmpeg 4.x has -vsync only; newer builds may remove it entirely.
+    result = subprocess.run([ffmpeg, '-hide_banner', '-h', 'full'], capture_output=True,
+                            text=True, encoding='utf-8', errors='replace', timeout=15, creationflags=CREATE_FLAGS)
+    help_text = result.stdout + result.stderr
+    if re.search(r'^\s*-fps_mode\b', help_text, re.MULTILINE):
+        return ['-fps_mode:V', 'passthrough']
+    if re.search(r'^\s*-vsync\b', help_text, re.MULTILINE):
+        return ['-vsync', '0']
+    raise RuntimeError('FFmpeg does not advertise a frame timing preservation option.')
+
+def build_command(ffmpeg, source, target, profile, timing=None):
     cmd = [ffmpeg, "-hide_banner", "-nostdin", "-xerror", "-y", "-noautorotate", "-i", str(source),
            "-map", "0", "-map_metadata", "0", "-map_chapters", "0", "-c", "copy"]
     codec = CODECS[profile.codec]
     if codec != "copy":
-        cmd += ["-c:V", codec, "-preset", profile.speed, "-pix_fmt:V", "+", "-vsync", "0"]
+        cmd += ["-c:V", codec, "-preset", profile.speed, "-pix_fmt:V", "+"] + (timing if timing is not None else ["-fps_mode:V", "passthrough"])
         if profile.mode == "Lossless":
             cmd += ["-qp", "0"] if codec == "libx264" else ["-x265-params", "lossless=1"]
         else:
@@ -155,7 +166,10 @@ def convert(ffmpeg, probe, source, target, profile, cancel, on_progress=lambda p
                     pass
                 return
     try:
-        proc = subprocess.Popen(build_command(ffmpeg, source, temp, profile), stdout=subprocess.PIPE,
+        timing = timing_options(ffmpeg) if CODECS[profile.codec] != 'copy' else []
+        if cancel.is_set():
+            return False
+        proc = subprocess.Popen(build_command(ffmpeg, source, temp, profile, timing), stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
                                 creationflags=CREATE_FLAGS, bufsize=1)
         watcher = threading.Thread(target=watch, daemon=True)
